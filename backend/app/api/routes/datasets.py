@@ -220,21 +220,13 @@ def receive_validation_report(
     if not dataset:
         raise HTTPException(status_code=404, detail="Dataset not found")
         
-    report = DatasetValidationReport(
-        dataset_id=dataset_id,
-        is_passed=payload.is_passed,
-        error_message=payload.error_message,
-        total_rows=payload.total_rows,
-        valid_rows=payload.valid_rows,
-        invalid_format_count=payload.invalid_format_count,
-        max_tokens_per_row=payload.max_tokens_per_row,
-        avg_tokens_per_row=payload.avg_tokens_per_row,
-        duplicate_count=payload.duplicate_count,
-        toxicity_score=payload.toxicity_score,
-        completed_at=datetime.now(timezone.utc)
+    report = get_validation_report(session, dataset_id) or DatasetValidationReport(
+        dataset_id=dataset_id
     )
+    report.sqlmodel_update(payload.model_dump())
+    report.completed_at = datetime.now(timezone.utc)
     session.add(report)
-    
+
     dataset.status = "ready" if payload.is_passed else "failed"
     session.add(dataset)
     session.commit()

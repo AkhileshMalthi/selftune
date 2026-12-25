@@ -1,7 +1,0 @@
-services:
-  finetune:
-    build:
-      context: ./mock_finetune
-      dockerfile: Dockerfile
-    # Overriding the deploy section completely to remove GPU requirement
-    deploy: !reset null

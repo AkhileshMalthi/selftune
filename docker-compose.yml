@@ -59,14 +59,6 @@ services:
         condition: service_healthy
       minio:
         condition: service_healthy
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: all
-              capabilities: [ gpu ]
-
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped

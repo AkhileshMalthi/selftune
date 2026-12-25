@@ -26,8 +26,11 @@ describe('User flow against the real API shapes', () => {
         await openTab(user, /^Fine-Tune$/);
         await user.click(screen.getByRole('button', { name: /Continue/ }));
         await user.click(await screen.findByText('support-chats'));
-        await user.click(screen.getByRole('button', { name: /Continue/ }));
+        const continueButton = screen.getByRole('button', { name: /Continue/ });
+        await user.click(continueButton);
         const submitButton = screen.getByRole('button', { name: /Submit Training Job/ });
+        // A reused button turns into "submit" mid-click in real browsers and skips this step.
+        expect(submitButton).not.toBe(continueButton);
         await user.click(submitButton);
 
         expect((await screen.findAllByText('Job #101')).length).toBeGreaterThan(0);

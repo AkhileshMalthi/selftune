@@ -21,6 +21,7 @@ export function FineTuneActions({ step, setStep, navigate, isSubmitting, submitE
 
                 {step < 3 ? (
                     <button
+                        key="continue"
                         type="button"
                         onClick={() => setStep(step + 1)}
                         disabled={step === 2 && !formData.datasetId}
@@ -30,6 +31,7 @@ export function FineTuneActions({ step, setStep, navigate, isSubmitting, submitE
                     </button>
                 ) : (
                     <button
+                        key="submit"
                         type="submit"
                         disabled={isSubmitting}
                         className="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition-colors shadow-lg shadow-indigo-500/20 disabled:opacity-50"

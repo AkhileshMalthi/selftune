@@ -124,6 +124,6 @@ def validate_dataset_task(self, payload: dict):
     callback_url = f"{settings.BACKEND_API_URL}/api/v1/datasets/{dataset_id}/validation_report"
     
     try:
-        requests.post(callback_url, json=report, headers=headers)
-    except Exception as e:
-        print(f"Failed to post webhook back to API: {e}")
+        requests.post(callback_url, json=report, headers=headers, timeout=30).raise_for_status()
+    except requests.RequestException as error:
+        raise self.retry(exc=error, countdown=10) from error

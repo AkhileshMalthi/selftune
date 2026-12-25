@@ -19,6 +19,8 @@ def _validate_row(line: str) -> bool:
         obj = json.loads(line)
     except Exception:
         return False
+    if not isinstance(obj, dict):
+        return False
     messages = obj.get("messages")
     if not isinstance(messages, list) or not messages: return False
     for msg in messages:

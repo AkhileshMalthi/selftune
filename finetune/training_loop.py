@@ -64,6 +64,21 @@ def upload_model_to_s3(local_dir: str, prefix: str) -> str:
     return prefix # Return base directory prefix
 
 
+def start_wandb_run(job: FineTuningJob, run_name: str):
+    wandb.init(
+        project=os.getenv("WANDB_PROJECT", "selftune"),
+        name=run_name,
+        config={
+            "job_id": job.id,
+            "user_id": job.user_id,
+            "dataset_id": job.dataset_id,
+            "base_model": job.base_model,
+            "learning_rate": job.learning_rate,
+            "epochs": job.num_epochs,
+        },
+    )
+
+
 @app.task(name="train_model_task", bind=True)
 def train_model_task(self, job_id: int):
     with Session(engine) as session:
@@ -98,7 +113,7 @@ def train_model_task(self, job_id: int):
                 tokenizer = AutoTokenizer.from_pretrained(job.base_model)
                 if getattr(tokenizer, "pad_token", None) is None:
                     tokenizer.pad_token = tokenizer.eos_token
-                
+
                 texts = build_training_texts(local_data_path, tokenizer.eos_token)
                 hf_dataset = Dataset.from_dict({"text": texts})
                 logger.info(f"Dataset loaded with {len(hf_dataset)} examples.")
@@ -131,23 +146,12 @@ def train_model_task(self, job_id: int):
                     num_train_epochs=job.num_epochs,
                     logging_steps=10,
                     save_strategy="no",
-                    report_to="wandb",
+                    report_to="wandb" if os.getenv("WANDB_API_KEY") else "none",
                     run_name=f"job-{job.id}-{job.base_model.split('/')[-1]}",
                 )
                 
-                # Initialize W&B run
-                wandb.init(
-                    project=os.getenv("WANDB_PROJECT", "selftune"),
-                    name=training_args.run_name,
-                    config={
-                        "job_id": job.id,
-                        "user_id": job.user_id,
-                        "dataset_id": dataset_rec.id,
-                        "base_model": job.base_model,
-                        "learning_rate": job.learning_rate,
-                        "epochs": job.num_epochs,
-                    }
-                )
+                if os.getenv("WANDB_API_KEY"):
+                    start_wandb_run(job, training_args.run_name)
 
                 # SFTTrainer
                 logger.info("Starting training via SFTTrainer...")

@@ -1,6 +1,6 @@
 import os
 from tempfile import TemporaryDirectory
-from pathlib import Path
+from datetime import datetime, timezone
 import json
 import logging
 import boto3
@@ -14,6 +14,7 @@ from peft import LoraConfig, get_peft_model
 from trl import SFTTrainer
 import wandb
 
+from tables import DatasetRecord, FineTuningJob, TunedModel
 from worker import app
 
 # Setup logging
@@ -90,38 +91,6 @@ def build_hf_dataset(jsonl_path: str) -> Dataset:
 
 @app.task(name="train_model_task", bind=True)
 def train_model_task(self, job_id: int):
-    # To avoid circular imports, load models dynamically or define them simply here
-    # Because SQLModel is declarative, we can just redeclare the essentials or rely on the backend module if shared.
-    # To emulate, we'll redefine the minimal ORM classes here to avoid importing complex backend logic.
-    from sqlmodel import SQLModel, Field
-    from datetime import datetime, timezone
-
-    class FineTuningJob(SQLModel, table=True):
-        __tablename__ = "fine_tuning_jobs"
-        id: int | None = Field(default=None, primary_key=True)
-        user_id: int = Field(index=True)
-        dataset_id: int = Field(index=True)
-        base_model: str
-        learning_rate: float
-        num_epochs: int
-        status: str
-        error_message: str | None
-
-    class DatasetRecord(SQLModel, table=True):
-        __tablename__ = "datasets"
-        id: int | None = Field(default=None, primary_key=True)
-        s3_key: str
-
-    class TunedModel(SQLModel, table=True):
-        __tablename__ = "tuned_models"
-        id: int | None = Field(default=None, primary_key=True)
-        user_id: int = Field(index=True)
-        job_id: int = Field(index=True, unique=True)
-        name: str
-        base_model: str
-        s3_key: str
-        created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-
     with Session(engine) as session:
         job = session.exec(select(FineTuningJob).where(FineTuningJob.id == job_id)).first()
         if not job:
@@ -247,5 +216,6 @@ def train_model_task(self, job_id: int):
             job.error_message = str(e)
         finally:
             wandb.finish()
+            job.completed_at = datetime.now(timezone.utc)
             session.add(job)
             session.commit()

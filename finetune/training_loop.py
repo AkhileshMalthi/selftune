@@ -95,7 +95,7 @@ def train_model_task(self, job_id: int):
                 
                 # Load Model and Tokenizer
                 logger.info(f"Loading Base Model: {job.base_model}")
-                tokenizer = AutoTokenizer.from_pretrained(job.base_model, trust_remote_code=True)
+                tokenizer = AutoTokenizer.from_pretrained(job.base_model)
                 if getattr(tokenizer, "pad_token", None) is None:
                     tokenizer.pad_token = tokenizer.eos_token
                 
@@ -109,7 +109,6 @@ def train_model_task(self, job_id: int):
                 model = AutoModelForCausalLM.from_pretrained(
                     job.base_model,
                     device_map=device_map,
-                    trust_remote_code=True,
                 )
 
                 # Configure LoRA

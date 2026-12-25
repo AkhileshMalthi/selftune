@@ -23,7 +23,7 @@ export function FineTuneActions({ step, setStep, navigate, isSubmitting, submitE
                     <button
                         type="button"
                         onClick={() => setStep(step + 1)}
-                        disabled={step === 2 && !formData.dataset}
+                        disabled={step === 2 && !formData.datasetId}
                         className="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-50"
                     >
                         Continue

@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { datasetsApi } from '../services/api';
+import { datasetsApi, errorMessage } from '../services/api';
 import { DatasetHeader } from '../components/datasets/DatasetHeader';
 import { DatasetTable } from '../components/datasets/DatasetTable';
 
@@ -106,7 +106,7 @@ export function DatasetsView({ datasets, setDatasets }) {
             setDatasets(prev => [newDataset, ...prev]);
         } catch (error) {
             console.error("Upload failed:", error);
-            setUploadError(error.response?.data?.detail || error.message || 'Failed to safely upload to S3.');
+            setUploadError(errorMessage(error, 'Failed to upload the file.'));
         } finally {
             setIsUploading(false);
             if (fileInputRef.current) fileInputRef.current.value = ''; // Reset input

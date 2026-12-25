@@ -7,7 +7,9 @@ import { FineTuneView } from './views/FineTuneView';
 import { JobsView } from './views/JobsView';
 import { ModelsView } from './views/ModelsView';
 import { AuthView } from './views/AuthView';
-import { datasetsApi, jobsApi, modelsApi, systemApi, userApi } from './services/api';
+import { datasetsApi, jobsApi, modelsApi, userApi, errorMessage } from './services/api';
+
+const REFRESH_INTERVAL_MS = 5000;
 
 export default function App() {
   const [token, setToken] = useState(localStorage.getItem('selftune_token'));
@@ -15,9 +17,9 @@ export default function App() {
   const [datasets, setDatasets] = useState([]);
   const [jobs, setJobs] = useState([]);
   const [models, setModels] = useState([]);
-  const [clusterHealth, setClusterHealth] = useState(null);
+  const [loadError, setLoadError] = useState(null);
   const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => Boolean(token));
 
   // Sync token changes to localStorage
   useEffect(() => {
@@ -29,38 +31,42 @@ export default function App() {
   }, [token]);
 
   useEffect(() => {
-    // If we have no token, we are guaranteed to fail API calls, skip initialization
-    if (!token) {
-      setLoading(false);
-      return;
-    }
+    if (!token) return;
+
+    const loadList = (request, setList) =>
+      request()
+        .then(setList)
+        .catch(error => setLoadError(errorMessage(error, 'Could not load data.')));
 
     Promise.all([
-      datasetsApi.getDatasets().catch(() => ({ data: [] })),
-      jobsApi.getJobs().catch(() => ({ data: [] })),
-      modelsApi.getModels().catch(() => ({ data: [] })),
-      systemApi.getHealth().catch(() => ({ status: 'Unknown', workersAvailable: 0 })),
-      userApi.getProfile().catch(() => null)
-    ])
-      .then(([ds, jb, md, health, profile]) => {
-        if (!profile) {
-          // 401 Unauthorized: The token is invalid or expired.
-          setToken(null);
-          setLoading(false);
-          return;
-        }
-        setDatasets(Array.isArray(ds) ? ds : (ds?.data || []));
-        setJobs(Array.isArray(jb) ? jb : (jb?.data || []));
-        setModels(Array.isArray(md) ? md : (md?.data || []));
-        setClusterHealth(health);
-        setUser(profile);
-        setLoading(false);
-      })
-      .catch(err => {
-        console.error("API initialization error:", err);
-        setLoading(false);
-      });
+      userApi.getProfile().catch(() => null),
+      loadList(datasetsApi.getDatasets, setDatasets),
+      loadList(jobsApi.getJobs, setJobs),
+      loadList(modelsApi.getModels, setModels),
+    ]).then(([profile]) => {
+      if (!profile) {
+        setToken(null);
+      }
+      setUser(profile);
+      setLoading(false);
+    });
   }, [token]);
+
+  const hasPendingWork =
+    datasets.some(dataset => dataset.status === 'processing') ||
+    jobs.some(job => job.status === 'queued' || job.status === 'running');
+
+  useEffect(() => {
+    if (!token || !hasPendingWork) return;
+
+    const refresh = () => {
+      datasetsApi.getDatasets().then(setDatasets).catch(console.error);
+      jobsApi.getJobs().then(setJobs).catch(console.error);
+      modelsApi.getModels().then(setModels).catch(console.error);
+    };
+    const timer = setInterval(refresh, REFRESH_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [token, hasPendingWork]);
 
   if (loading) {
     return (
@@ -80,6 +86,9 @@ export default function App() {
   const handleLogout = () => {
     setToken(null);
     setUser(null);
+    setDatasets([]);
+    setJobs([]);
+    setModels([]);
     setActiveTab('dashboard');
   };
 
@@ -94,10 +103,11 @@ export default function App() {
         {/* Scrollable Content Area */}
         <div className="flex-1 overflow-auto p-8">
           <div className="max-w-6xl mx-auto">
-            {activeTab === 'dashboard' && <DashboardView jobs={jobs} models={models} clusterHealth={clusterHealth} navigate={navigate} />}
+            {loadError && <p className="mb-4 text-sm text-rose-400">{loadError}</p>}
+            {activeTab === 'dashboard' && <DashboardView jobs={jobs} models={models} navigate={navigate} />}
             {activeTab === 'datasets' && <DatasetsView datasets={datasets} setDatasets={setDatasets} />}
             {activeTab === 'finetune' && <FineTuneView datasets={datasets} setJobs={setJobs} navigate={navigate} />}
-            {activeTab === 'jobs' && <JobsView jobs={jobs} />}
+            {activeTab === 'jobs' && <JobsView jobs={jobs} datasets={datasets} />}
             {activeTab === 'models' && <ModelsView models={models} />}
           </div>
         </div>

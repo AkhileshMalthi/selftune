@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { Mail, Lock, User, ArrowRight, Loader2, Play } from 'lucide-react';
-import { authApi } from '../services/api';
+import { Mail, Lock, ArrowRight, Loader2 } from 'lucide-react';
+import { authApi, errorMessage } from '../services/api';
 
 export function AuthView({ setToken }) {
     const [isLogin, setIsLogin] = useState(true);
@@ -8,7 +8,6 @@ export function AuthView({ setToken }) {
     const [error, setError] = useState(null);
     const [success, setSuccess] = useState(null);
     const [formData, setFormData] = useState({
-        name: '',
         email: '',
         password: ''
     });
@@ -35,7 +34,6 @@ export function AuthView({ setToken }) {
 
             // Backend returns { access_token, refresh_token, token_type }
             if (response && response.access_token) {
-                localStorage.setItem('selftune_refresh_token', response.refresh_token);
                 setToken(response.access_token);
             } else if (response && (response.id || response.email)) {
                 // Register returns UserRead — auto-login after registration not needed,
@@ -48,7 +46,7 @@ export function AuthView({ setToken }) {
             }
         } catch (err) {
             console.error("Authentication Error:", err);
-            setError(err.response?.data?.message || err.message || "Failed to authenticate. Please check your credentials.");
+            setError(errorMessage(err, "Failed to authenticate. Please check your credentials."));
         } finally {
             setLoading(false);
         }
@@ -96,24 +94,6 @@ export function AuthView({ setToken }) {
                         {success && (
                             <div className="bg-emerald-900/20 border border-emerald-900/50 text-emerald-400 text-sm px-4 py-3 rounded-lg flex items-start gap-2">
                                 <span>{success}</span>
-                            </div>
-                        )}
-
-                        {!isLogin && (
-                            <div>
-                                <label className="block text-sm font-medium text-slate-400 mb-2">Full Name</label>
-                                <div className="relative">
-                                    <User className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 w-5 h-5" />
-                                    <input
-                                        type="text"
-                                        name="name"
-                                        value={formData.name}
-                                        onChange={handleChange}
-                                        required={!isLogin}
-                                        className="w-full bg-[#0B0F19] border border-slate-800 rounded-lg pl-11 pr-4 py-2.5 text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500 transition-colors"
-                                        placeholder="John Doe"
-                                    />
-                                </div>
                             </div>
                         )}
 

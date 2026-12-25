@@ -1,84 +1,39 @@
 import { http, HttpResponse } from 'msw';
 
-const API_BASE_URL = '/api/v1';
+const API = '/api/v1';
+const CREATED_AT = '2026-01-15T10:00:00';
+
+const readyDataset = {
+    id: 7,
+    name: 'support-chats',
+    original_filename: 'support-chats.jsonl',
+    status: 'ready',
+    created_at: CREATED_AT,
+    validation_report: { total_rows: 1500, invalid_format_count: 0, duplicate_count: 0, is_passed: true, error_message: '' },
+};
+
+const tunedModel = {
+    id: 3,
+    job_id: 1,
+    name: 'Fine-tuned HuggingFaceTB/SmolLM-135M',
+    base_model: 'HuggingFaceTB/SmolLM-135M',
+    s3_key: 'adapters/1/1',
+    created_at: CREATED_AT,
+};
 
 export const handlers = [
-    // Mock Login
-    http.post(`${API_BASE_URL}/auth/login`, async ({ request }) => {
-        const formData = await request.formData();
-        const email = formData.get('username');
-
-        if (email === 'error@selftune.app') {
-            return new HttpResponse(null, { status: 401 });
-        }
-
-        return HttpResponse.json({
-            access_token: 'fake-jwt-token',
-            token_type: 'bearer'
-        });
-    }),
-
-    // Mock Profile
-    http.get(`${API_BASE_URL}/auth/me`, () => {
-        return HttpResponse.json({
-            id: 1,
-            email: 'test@selftune.app',
-            name: 'Test UI User',
-            initials: 'TU',
-            is_active: true
-        });
-    }),
-
-    // Mock Datasets
-    http.get(`${API_BASE_URL}/datasets`, () => {
-        return HttpResponse.json([
-            {
-                id: 1,
-                name: 'Training Dataset A',
-                original_filename: 'train_a.jsonl',
-                status: 'ready',
-                validation_report: { total_rows: 1500, valid: true }
-            },
-            {
-                id: 2,
-                name: 'Evaluation Dataset B',
-                original_filename: 'eval_b.jsonl',
-                status: 'ready',
-                validation_report: { total_rows: 500, valid: true }
-            }
-        ]);
-    }),
-
-    // Mock Models
-    http.get(`${API_BASE_URL}/models`, () => {
-        return HttpResponse.json([
-            { id: 'llama-3-8b', name: 'Llama 3 8B' },
-            { id: 'mistral-7b', name: 'Mistral 7B' }
-        ]);
-    }),
-
-    // Mock Jobs
-    http.get(`${API_BASE_URL}/jobs`, () => {
-        return HttpResponse.json([]);
-    }),
-
-    http.post(`${API_BASE_URL}/jobs`, async ({ request }) => {
+    http.post(`${API}/auth/login`, () =>
+        HttpResponse.json({ access_token: 'fake-token', refresh_token: 'fake-refresh', token_type: 'bearer' })),
+    http.get(`${API}/auth/me`, () =>
+        HttpResponse.json({ id: 1, email: 'test@selftune.app', is_active: true, created_at: CREATED_AT })),
+    http.get(`${API}/datasets/`, () => HttpResponse.json([readyDataset])),
+    http.get(`${API}/models/`, () => HttpResponse.json([tunedModel])),
+    http.get(`${API}/jobs/`, () => HttpResponse.json([])),
+    http.post(`${API}/jobs/`, async ({ request }) => {
         const body = await request.json();
-        return HttpResponse.json({
-            id: 101,
-            name: body.name || `${body.baseModel}-finetuned`,
-            dataset_id: body.dataset_id,
-            model_type: body.model_type,
-            status: 'pending',
-            epoch: 0,
-            totalEpochs: body.epochs || 3,
-            progress: 0,
-            created_at: new Date().toISOString()
-        });
+        return HttpResponse.json(
+            { id: 101, user_id: 1, status: 'queued', error_message: null, created_at: CREATED_AT, completed_at: null, ...body },
+            { status: 201 },
+        );
     }),
-
-    // Mock System Health
-    http.get(`${API_BASE_URL}/health`, () => {
-        return HttpResponse.json({ status: 'OK', workersAvailable: 4 });
-    })
 ];

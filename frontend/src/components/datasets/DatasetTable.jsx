@@ -1,7 +1,19 @@
 import React from 'react';
 import { FileJson } from 'lucide-react';
-import { Badge, ValidationIcon } from '../SharedUI';
+import { Badge } from '../SharedUI';
 import { DatasetEmptyState } from './DatasetEmptyState';
+
+function ValidationSummary({ report }) {
+    if (!report) {
+        return null;
+    }
+    return (
+        <div className="text-xs text-slate-500">
+            <p>{report.invalid_format_count} bad rows, {report.duplicate_count} duplicates</p>
+            {report.error_message && <p className="text-rose-400">{report.error_message}</p>}
+        </div>
+    );
+}
 
 export function DatasetTable({ datasets }) {
     if (datasets.length === 0) {
@@ -14,7 +26,7 @@ export function DatasetTable({ datasets }) {
                 <thead>
                     <tr className="bg-[#0B0F19] border-b border-slate-800 text-slate-400 text-xs uppercase tracking-wider">
                         <th className="p-4 font-medium">Dataset Name</th>
-                        <th className="p-4 font-medium">Size & Rows</th>
+                        <th className="p-4 font-medium">Rows</th>
                         <th className="p-4 font-medium">Validation Status</th>
                         <th className="p-4 font-medium text-right">Uploaded</th>
                     </tr>
@@ -36,19 +48,10 @@ export function DatasetTable({ datasets }) {
                             </td>
                             <td className="p-4">
                                 <div className="flex flex-col gap-2">
-                                    <Badge variant={ds.status === 'ready' ? 'green' : (ds.status === 'processing' ? 'indigo' : 'red')}>
+                                    <Badge variant={ds.status === 'ready' ? 'green' : (ds.status === 'processing' ? 'blue' : 'red')}>
                                         {ds.status === 'ready' ? 'Passed Checks' : (ds.status === 'processing' ? 'Validating...' : 'Failed Checks')}
                                     </Badge>
-                                    {ds.validation_report ? (
-                                        <div className="flex gap-2 mt-1">
-                                            <ValidationIcon check={ds.validation_report.is_passed} title="JSON Format" />
-                                            <ValidationIcon check={ds.validation_report.avg_tokens_per_row > 0} title="Token Limit" />
-                                            <ValidationIcon check={ds.validation_report.duplicate_count === 0} title="Duplicates" />
-                                            <ValidationIcon check={ds.validation_report.toxicity_score < 0.7} title="Toxicity Scan" />
-                                        </div>
-                                    ) : (
-                                        <div className="text-[10px] text-slate-500 italic mt-1">Analysis in progress...</div>
-                                    )}
+                                    <ValidationSummary report={ds.validation_report} />
                                 </div>
                             </td>
                             <td className="p-4 text-sm text-right text-slate-400">{new Date(ds.created_at).toLocaleDateString()}</td>

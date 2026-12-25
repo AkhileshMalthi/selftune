@@ -7,7 +7,6 @@ vi.mock('../services/api', () => ({
     datasetsApi: { getDatasets: vi.fn(() => Promise.resolve([])) },
     jobsApi: { getJobs: vi.fn(() => Promise.resolve([])) },
     modelsApi: { getModels: vi.fn(() => Promise.resolve([])) },
-    systemApi: { getHealth: vi.fn(() => Promise.resolve({ status: 'OK' })) },
     userApi: { getProfile: vi.fn(() => Promise.resolve({ name: 'Test User' })) },
     authApi: { login: vi.fn(), register: vi.fn() },
     default: { interceptors: { request: { use: vi.fn() } } }

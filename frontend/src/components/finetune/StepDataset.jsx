@@ -13,13 +13,13 @@ export function StepDataset({ validDatasets, formData, setFormData }) {
             ) : (
                 <div className="space-y-3">
                     {validDatasets.map(ds => (
-                        <label key={ds.id} className={`flex items-start gap-4 p-4 rounded-xl border cursor-pointer transition-all ${formData.dataset === ds.name ? 'border-indigo-500 bg-indigo-500/10' : 'border-slate-700 bg-[#0B0F19] hover:border-slate-500'}`}>
+                        <label key={ds.id} className={`flex items-start gap-4 p-4 rounded-xl border cursor-pointer transition-all ${formData.datasetId === ds.id ? 'border-indigo-500 bg-indigo-500/10' : 'border-slate-700 bg-[#0B0F19] hover:border-slate-500'}`}>
                             <input
                                 type="radio"
                                 name="dataset"
-                                value={ds.name}
-                                checked={formData.dataset === ds.name}
-                                onChange={(e) => setFormData({ ...formData, dataset: e.target.value })}
+                                value={ds.id}
+                                checked={formData.datasetId === ds.id}
+                                onChange={() => setFormData({ ...formData, datasetId: ds.id })}
                                 className="mt-1 w-4 h-4 text-indigo-600 focus:ring-indigo-500 border-slate-700 bg-slate-900"
                             />
                             <div>

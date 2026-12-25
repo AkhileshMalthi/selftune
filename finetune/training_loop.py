@@ -1,7 +1,6 @@
 import os
 from tempfile import TemporaryDirectory
-from pathlib import Path
-import json
+from datetime import datetime, timezone
 import logging
 import boto3
 from botocore.config import Config
@@ -14,6 +13,9 @@ from peft import LoraConfig, get_peft_model
 from trl import SFTTrainer
 import wandb
 
+from chat_text import build_training_texts
+from collator import KeepEndOfTextCollator
+from tables import DatasetRecord, FineTuningJob, TunedModel
 from worker import app
 
 # Setup logging
@@ -24,7 +26,7 @@ logger = logging.getLogger(__name__)
 DB_URL = os.getenv("DATABASE_URL", "postgresql://selftune:selftune@postgres:5432/selftune")
 engine = create_engine(DB_URL)
 
-S3_ENDPOINT = os.getenv("S3_ENDPOINT", "http://minio:9000")
+S3_ENDPOINT = os.getenv("S3_ENDPOINT_URL", "http://minio:9000")
 S3_ACCESS_KEY = os.getenv("S3_ACCESS_KEY", "minioadmin")
 S3_SECRET_KEY = os.getenv("S3_SECRET_KEY", "minioadmin")
 S3_BUCKET_DATASETS = os.getenv("S3_BUCKET_DATASETS", "datasets")
@@ -62,66 +64,23 @@ def upload_model_to_s3(local_dir: str, prefix: str) -> str:
     return prefix # Return base directory prefix
 
 
-def build_hf_dataset(jsonl_path: str) -> Dataset:
-    # Read strict OpenAI chat jsonl format into HF dataset
-    # e.g., {"messages": [{"role": "user", "content": "..."}, ...]}
-    texts = []
-    with open(jsonl_path, "r", encoding="utf-8") as f:
-        for line in f:
-            if not line.strip():
-                continue
-            data = json.loads(line)
-            # simplistic concatenation for base ML capability testing
-            # Standard formatting usually done with tokenizer.apply_chat_template
-            chat_str = ""
-            for msg in data.get("messages", []):
-                role = msg.get("role")
-                content = msg.get("content")
-                if role == "system":
-                    chat_str += f"<|system|>\n{content}\n"
-                elif role == "user":
-                    chat_str += f"<|user|>\n{content}\n"
-                elif role == "assistant":
-                    chat_str += f"<|assistant|>\n{content}\n"
-            texts.append({"text": chat_str})
-    
-    return Dataset.from_list(texts)
+def start_wandb_run(job: FineTuningJob, run_name: str):
+    wandb.init(
+        project=os.getenv("WANDB_PROJECT", "selftune"),
+        name=run_name,
+        config={
+            "job_id": job.id,
+            "user_id": job.user_id,
+            "dataset_id": job.dataset_id,
+            "base_model": job.base_model,
+            "learning_rate": job.learning_rate,
+            "epochs": job.num_epochs,
+        },
+    )
 
 
 @app.task(name="train_model_task", bind=True)
 def train_model_task(self, job_id: int):
-    # To avoid circular imports, load models dynamically or define them simply here
-    # Because SQLModel is declarative, we can just redeclare the essentials or rely on the backend module if shared.
-    # To emulate, we'll redefine the minimal ORM classes here to avoid importing complex backend logic.
-    from sqlmodel import SQLModel, Field
-    from datetime import datetime, timezone
-
-    class FineTuningJob(SQLModel, table=True):
-        __tablename__ = "fine_tuning_jobs"
-        id: int | None = Field(default=None, primary_key=True)
-        user_id: int = Field(index=True)
-        dataset_id: int = Field(index=True)
-        base_model: str
-        learning_rate: float
-        num_epochs: int
-        status: str
-        error_message: str | None
-
-    class DatasetRecord(SQLModel, table=True):
-        __tablename__ = "datasets"
-        id: int | None = Field(default=None, primary_key=True)
-        s3_key: str
-
-    class TunedModel(SQLModel, table=True):
-        __tablename__ = "tuned_models"
-        id: int | None = Field(default=None, primary_key=True)
-        user_id: int = Field(index=True)
-        job_id: int = Field(index=True, unique=True)
-        name: str
-        base_model: str
-        s3_key: str
-        created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-
     with Session(engine) as session:
         job = session.exec(select(FineTuningJob).where(FineTuningJob.id == job_id)).first()
         if not job:
@@ -147,24 +106,24 @@ def train_model_task(self, job_id: int):
                 logger.info(f"Downloading dataset {dataset_rec.s3_key} from MinIO...")
                 download_dataset_from_s3(dataset_rec.s3_key, local_data_path)
 
-                hf_dataset = build_hf_dataset(local_data_path)
-                logger.info(f"Dataset loaded with {len(hf_dataset)} examples.")
-
                 output_dir = os.path.join(temp_dir, "output")
                 
                 # Load Model and Tokenizer
                 logger.info(f"Loading Base Model: {job.base_model}")
-                tokenizer = AutoTokenizer.from_pretrained(job.base_model, trust_remote_code=True)
+                tokenizer = AutoTokenizer.from_pretrained(job.base_model)
                 if getattr(tokenizer, "pad_token", None) is None:
                     tokenizer.pad_token = tokenizer.eos_token
-                
+
+                texts = build_training_texts(local_data_path, tokenizer.eos_token)
+                hf_dataset = Dataset.from_dict({"text": texts})
+                logger.info(f"Dataset loaded with {len(hf_dataset)} examples.")
+
                 # Device map logic
                 device_map = "auto" if torch.cuda.is_available() else "cpu"
                 
                 model = AutoModelForCausalLM.from_pretrained(
                     job.base_model,
                     device_map=device_map,
-                    trust_remote_code=True,
                 )
 
                 # Configure LoRA
@@ -187,23 +146,12 @@ def train_model_task(self, job_id: int):
                     num_train_epochs=job.num_epochs,
                     logging_steps=10,
                     save_strategy="no",
-                    report_to="wandb",
+                    report_to="wandb" if os.getenv("WANDB_API_KEY") else "none",
                     run_name=f"job-{job.id}-{job.base_model.split('/')[-1]}",
                 )
                 
-                # Initialize W&B run
-                wandb.init(
-                    project=os.getenv("WANDB_PROJECT", "selftune"),
-                    name=training_args.run_name,
-                    config={
-                        "job_id": job.id,
-                        "user_id": job.user_id,
-                        "dataset_id": dataset_rec.id,
-                        "base_model": job.base_model,
-                        "learning_rate": job.learning_rate,
-                        "epochs": job.num_epochs,
-                    }
-                )
+                if os.getenv("WANDB_API_KEY"):
+                    start_wandb_run(job, training_args.run_name)
 
                 # SFTTrainer
                 logger.info("Starting training via SFTTrainer...")
@@ -215,6 +163,7 @@ def train_model_task(self, job_id: int):
                     max_seq_length=512,
                     tokenizer=tokenizer,
                     args=training_args,
+                    data_collator=KeepEndOfTextCollator(tokenizer, mlm=False),
                 )
                 
                 trainer.train()
@@ -247,5 +196,6 @@ def train_model_task(self, job_id: int):
             job.error_message = str(e)
         finally:
             wandb.finish()
+            job.completed_at = datetime.now(timezone.utc)
             session.add(job)
             session.commit()

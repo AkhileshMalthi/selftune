@@ -11,7 +11,7 @@ export function ModelsView({ models }) {
         <div className="space-y-6">
             <div>
                 <h2 className="text-2xl font-semibold text-white mb-2">Model Registry</h2>
-                <p className="text-slate-400">Manage your deployed adapters and base models.</p>
+                <p className="text-slate-400">Adapters produced by your training jobs.</p>
             </div>
 
             {models.length === 0 ? (

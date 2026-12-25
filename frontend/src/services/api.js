@@ -43,7 +43,7 @@ export const ENDPOINTS = {
         register: '/auth/register',
     },
     datasets: {
-        base: '/datasets',
+        base: '/datasets/',
         presignedUrl: '/datasets/presigned-url',
         register: '/datasets/register',
         multipartInitiate: '/datasets/multipart/initiate',
@@ -51,15 +51,10 @@ export const ENDPOINTS = {
         multipartComplete: '/datasets/multipart/complete',
     },
     models: {
-        base: '/models',
+        base: '/models/',
     },
     jobs: {
-        base: '/jobs',
-        metrics: (id) => `/jobs/${id}/metrics`,
-        stop: (id) => `/jobs/${id}/stop`,
-    },
-    system: {
-        health: '/health',
+        base: '/jobs/',
     },
     user: {
         profile: '/auth/me',
@@ -123,12 +118,12 @@ export const modelsApi = {
 export const jobsApi = {
     getJobs: () => api.get(ENDPOINTS.jobs.base).then(res => res.data),
     createJob: (data) => api.post(ENDPOINTS.jobs.base, data).then(res => res.data),
-    getJobMetrics: (jobId) => api.get(ENDPOINTS.jobs.metrics(jobId)).then(res => res.data),
-    stopJob: (jobId) => api.post(ENDPOINTS.jobs.stop(jobId)).then(res => res.data),
 };
 
-export const systemApi = {
-    getHealth: () => api.get(ENDPOINTS.system.health).then(res => res.data),
+export const errorMessage = (error, fallback) => {
+    const detail = error.response?.data?.detail;
+    if (Array.isArray(detail)) return detail.map(problem => problem.msg).join(', ');
+    return detail || error.message || fallback;
 };
 
 export const userApi = {

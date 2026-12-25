@@ -9,7 +9,7 @@ graph TD;
     Client[Browser / React]
 
     subgraph "Frontend Layer"
-        ViteDevServer[Vite Development Server]
+        WebServer[nginx serving the React app]
     end
 
     subgraph "Backend API Layer (FastAPI)"
@@ -20,11 +20,11 @@ graph TD;
     end
 
     subgraph "Asynchronous Orchestration"
-        Redis[RabbitMQ / Redis - Message Broker]
+        Broker[RabbitMQ - Message Broker]
         ValidationWorker[Data Validation Worker]
     end
 
-    subgraph "Heavy Workload Layer (GPU)"
+    subgraph "Heavy Workload Layer (CPU or GPU)"
         MLWorker[ML Fine-Tuning Worker]
         WandB[Weights & Biases]
     end
@@ -34,8 +34,8 @@ graph TD;
         MinIO[(MinIO / S3 Object Storage)]
     end
 
-    Client <--> ViteDevServer
-    ViteDevServer <--> API
+    Client <--> WebServer
+    WebServer <--> API
     API --> AuthRouter
     API --> DatasetsRouter
     API --> JobsRouter
@@ -50,16 +50,16 @@ graph TD;
     DatasetsRouter -. Presigned URLs .-> MinIO
 
     %% Messaging
-    DatasetsRouter --> Redis
-    JobsRouter --> Redis
+    DatasetsRouter --> Broker
+    JobsRouter --> Broker
     
     %% Workers
-    Redis --> ValidationWorker
-    Redis --> MLWorker
+    Broker --> ValidationWorker
+    Broker --> MLWorker
 
     %% Worker actions
     ValidationWorker --> MinIO
-    ValidationWorker --> Postgres
+    ValidationWorker -. Report webhook .-> API
     
     MLWorker --> MinIO
     MLWorker --> Postgres
@@ -69,7 +69,7 @@ graph TD;
 ## Component Details
 
 ### 1. Frontend Service (React / Vite)
-- **Responsibility:** Provides the UI for users to upload datasets in JSONL format, configure fine-tuning hyperparameters, select base models, and monitor job statuses.  
+- **Responsibility:** Provides the UI for users to upload datasets in JSONL format, configure fine-tuning hyperparameters, select base models, and follow job status.  
 - **Interaction:** Interacts directly with the FastAPI backend. For large file uploads, it negotiates a MultiPart direct upload via presigned S3 URLs from the backend.
 
 ### 2. Backend API (FastAPI)
@@ -81,11 +81,11 @@ graph TD;
 
 ### 4. Validation Worker
 - **Responsibility:** Executes the 4-stage data validation pipeline for uploaded JSONL datasets (Format, Tokens, Duplicates, Toxicity score).
-- **Interaction:** Downloads the uploaded file from S3, parses it, scores it against a toxicity API, and updates the database with a ValidationReport.
+- **Interaction:** Downloads the uploaded file from S3, parses it, scores it against a toxicity API, and posts the report to a webhook on the API.
 
-### 5. ML Worker (GPU-enabled)
+### 5. ML Worker
 - **Responsibility:** The core engine that trains the model. Isolated in its own container to prevent its heavy dependencies (`peft`, `transformers`, `torch`) from interfering with the API layer.
-- **Interaction:** Picks up a job, fetches the base model from Hugging Face Hub, applies LoRA configuration via `peft`, executes the training loop, logs live metrics to `wandb`, and finally uploads the tuned `adapter_model.bin` weights to S3.
+- **Interaction:** Picks up a job, fetches the base model from Hugging Face Hub, applies LoRA configuration via `peft`, executes the training loop, logs to `wandb` when a key is set, and uploads the adapter files to S3.
 
 ### 6. Storage Layer
 - **PostgreSQL:** Stores structured relational metadata (`User`, `Dataset`, `FineTuningJob`, `TunedModel`).

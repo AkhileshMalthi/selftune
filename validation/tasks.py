@@ -19,6 +19,8 @@ def _validate_row(line: str) -> bool:
         obj = json.loads(line)
     except Exception:
         return False
+    if not isinstance(obj, dict):
+        return False
     messages = obj.get("messages")
     if not isinstance(messages, list) or not messages: return False
     for msg in messages:
@@ -122,6 +124,6 @@ def validate_dataset_task(self, payload: dict):
     callback_url = f"{settings.BACKEND_API_URL}/api/v1/datasets/{dataset_id}/validation_report"
     
     try:
-        requests.post(callback_url, json=report, headers=headers)
-    except Exception as e:
-        print(f"Failed to post webhook back to API: {e}")
+        requests.post(callback_url, json=report, headers=headers, timeout=30).raise_for_status()
+    except requests.RequestException as error:
+        raise self.retry(exc=error, countdown=10) from error

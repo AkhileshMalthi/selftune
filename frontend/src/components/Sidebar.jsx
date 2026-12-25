@@ -14,7 +14,7 @@ export function Sidebar({ activeTab, navigate, user, onLogout }) {
                 <NavItem icon={<LayoutDashboard size={18} />} label="Dashboard" active={activeTab === 'dashboard'} onClick={() => navigate('dashboard')} />
                 <NavItem icon={<Database size={18} />} label="Datasets" active={activeTab === 'datasets'} onClick={() => navigate('datasets')} />
                 <NavItem icon={<Play size={18} />} label="Fine-Tune" active={activeTab === 'finetune'} onClick={() => navigate('finetune')} />
-                <NavItem icon={<Activity size={18} />} label="Jobs & Metrics" active={activeTab === 'jobs'} onClick={() => navigate('jobs')} />
+                <NavItem icon={<Activity size={18} />} label="Jobs" active={activeTab === 'jobs'} onClick={() => navigate('jobs')} />
                 <NavItem icon={<Box size={18} />} label="Model Registry" active={activeTab === 'models'} onClick={() => navigate('models')} />
             </nav>
 

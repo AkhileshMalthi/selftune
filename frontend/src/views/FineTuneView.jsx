@@ -1,22 +1,20 @@
 import React, { useState } from 'react';
-import { jobsApi } from '../services/api';
+import { jobsApi, errorMessage } from '../services/api';
 import { StepBaseModel } from '../components/finetune/StepBaseModel';
 import { StepDataset } from '../components/finetune/StepDataset';
 import { StepHyperparameters } from '../components/finetune/StepHyperparameters';
 import { FineTuneActions } from '../components/finetune/FineTuneActions';
+import { BASE_MODELS } from '../components/finetune/baseModels';
 
 export function FineTuneView({ datasets, setJobs, navigate }) {
     const [step, setStep] = useState(1);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [submitError, setSubmitError] = useState(null);
     const [formData, setFormData] = useState({
-        name: '',
-        baseModel: 'Llama 3.1 8B',
-        dataset: '',
-        strategy: 'LoRA',
+        baseModel: BASE_MODELS[0],
+        datasetId: null,
         learningRate: '2e-4',
-        epochs: 3,
-        loraRank: 16
+        epochs: 3
     });
 
     const handleSubmit = async (e) => {
@@ -25,16 +23,17 @@ export function FineTuneView({ datasets, setJobs, navigate }) {
         setSubmitError(null);
 
         try {
-            // Replace mock generation with the real backend API call
             const newJob = await jobsApi.createJob({
-                ...formData,
-                modelName: formData.name || `${formData.baseModel}-finetuned`
+                dataset_id: formData.datasetId,
+                base_model: formData.baseModel,
+                learning_rate: Number(formData.learningRate),
+                num_epochs: formData.epochs
             });
             setJobs(prev => [newJob, ...prev]);
             navigate('jobs');
         } catch (error) {
             console.error("Job submission failed:", error);
-            setSubmitError(error.response?.data?.message || 'Failed to submit training job.');
+            setSubmitError(errorMessage(error, 'Failed to submit training job.'));
         } finally {
             setIsSubmitting(false);
         }

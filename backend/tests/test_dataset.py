@@ -11,6 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session
 
+from app.core.config import settings
 from app.models.dataset import Dataset, DatasetValidationReport
 
 # ---------------------------------------------------------------------------
@@ -262,3 +263,23 @@ class TestDatasetReads:
         data = resp.json()
         assert data["is_passed"] is True
         assert data["toxicity_score"] == 0.1
+
+
+class TestValidationWebhook:
+    def test_repeated_report_updates_the_first_one(self, client: TestClient, mock_storage):
+        headers = get_auth_client(client)
+        dataset = client.post(
+            REGISTER_URL,
+            json={"s3_key": "k", "name": "N", "original_filename": "of"},
+            headers=headers,
+        ).json()
+        webhook_url = f"{DATASETS_BASE}/{dataset['id']}/validation_report"
+        secret = {"X-Webhook-Secret": settings.WEBHOOK_SECRET}
+
+        client.post(webhook_url, json={"is_passed": False}, headers=secret)
+        resp = client.post(webhook_url, json={"is_passed": True}, headers=secret)
+
+        assert resp.status_code == 200
+        detail = client.get(f"{DATASETS_BASE}/{dataset['id']}", headers=headers).json()
+        assert detail["status"] == "ready"
+        assert detail["validation_report"]["is_passed"] is True

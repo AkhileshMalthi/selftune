@@ -80,25 +80,11 @@ export const StatusBadge = ({ status, small = false }) => {
     );
 };
 
-export const ValidationIcon = ({ check, title }) => (
-    <div className="group relative flex items-center justify-center cursor-help">
-        {check ? (
-            <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-        ) : (
-            <AlertCircle className="w-4 h-4 text-rose-500" />
-        )}
-        <div className="absolute bottom-full mb-2 hidden group-hover:block w-max bg-slate-800 text-white text-[10px] px-2 py-1 rounded shadow-lg z-10">
-            {title}: {check ? 'Passed' : 'Failed'}
-        </div>
-    </div>
-);
-
-export const MetricCard = ({ label, value, trend }) => (
+export const MetricCard = ({ label, value }) => (
     <div className="bg-[#0B0F19] border border-slate-800 rounded-lg p-4">
         <p className="text-xs text-slate-500 mb-1">{label}</p>
         <div className="flex items-end gap-2">
             <h4 className="text-lg font-semibold text-white">{value}</h4>
-            {trend === 'down' && <span className="text-[10px] text-emerald-400 mb-1 flex items-center">↓ 0.05</span>}
         </div>
     </div>
 );

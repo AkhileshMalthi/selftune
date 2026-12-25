@@ -15,7 +15,7 @@ test *args:
 
 # Run the application with arguments
 run *args:
-    uv run python main.py {{args}}
+    uv run uvicorn app.main:app --reload {{args}}
 
 # Lint and format code
 lint:

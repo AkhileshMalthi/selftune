@@ -17,6 +17,7 @@ class FakeCeleryApp:
         return lambda function: function
 
 
+sys.modules["collator"] = MagicMock()
 sys.modules["worker"] = MagicMock(app=FakeCeleryApp())
 
 import os  # noqa: E402
@@ -24,6 +25,7 @@ import os  # noqa: E402
 os.environ["DATABASE_URL"] = "sqlite://"
 
 import training_loop  # noqa: E402
+from chat_text import build_training_texts  # noqa: E402
 from tables import DatasetRecord, FineTuningJob, TunedModel  # noqa: E402
 
 
@@ -52,3 +54,11 @@ def test_one_worker_process_completes_two_jobs(database, monkeypatch):
             assert job.status == "completed"
             assert job.completed_at is not None
         assert session.get(TunedModel, 2) is not None
+
+
+def test_training_text_ends_each_row_and_skips_bad_lines(tmp_path):
+    good_row = {"messages": [{"role": "user", "content": "Hi"}, {"role": "assistant", "content": "Hello"}]}
+    path = tmp_path / "data.jsonl"
+    path.write_text("\n".join(["not json", "[1]", '{"messages": []}', json.dumps(good_row)]))
+
+    assert build_training_texts(str(path), "<eos>") == ["<|user|>\nHi\n<|assistant|>\nHello\n<eos>"]

@@ -1,7 +1,6 @@
 import os
 from tempfile import TemporaryDirectory
 from datetime import datetime, timezone
-import json
 import logging
 import boto3
 from botocore.config import Config
@@ -14,6 +13,8 @@ from peft import LoraConfig, get_peft_model
 from trl import SFTTrainer
 import wandb
 
+from chat_text import build_training_texts
+from collator import KeepEndOfTextCollator
 from tables import DatasetRecord, FineTuningJob, TunedModel
 from worker import app
 
@@ -63,32 +64,6 @@ def upload_model_to_s3(local_dir: str, prefix: str) -> str:
     return prefix # Return base directory prefix
 
 
-def build_hf_dataset(jsonl_path: str) -> Dataset:
-    # Read strict OpenAI chat jsonl format into HF dataset
-    # e.g., {"messages": [{"role": "user", "content": "..."}, ...]}
-    texts = []
-    with open(jsonl_path, "r", encoding="utf-8") as f:
-        for line in f:
-            if not line.strip():
-                continue
-            data = json.loads(line)
-            # simplistic concatenation for base ML capability testing
-            # Standard formatting usually done with tokenizer.apply_chat_template
-            chat_str = ""
-            for msg in data.get("messages", []):
-                role = msg.get("role")
-                content = msg.get("content")
-                if role == "system":
-                    chat_str += f"<|system|>\n{content}\n"
-                elif role == "user":
-                    chat_str += f"<|user|>\n{content}\n"
-                elif role == "assistant":
-                    chat_str += f"<|assistant|>\n{content}\n"
-            texts.append({"text": chat_str})
-    
-    return Dataset.from_list(texts)
-
-
 @app.task(name="train_model_task", bind=True)
 def train_model_task(self, job_id: int):
     with Session(engine) as session:
@@ -116,9 +91,6 @@ def train_model_task(self, job_id: int):
                 logger.info(f"Downloading dataset {dataset_rec.s3_key} from MinIO...")
                 download_dataset_from_s3(dataset_rec.s3_key, local_data_path)
 
-                hf_dataset = build_hf_dataset(local_data_path)
-                logger.info(f"Dataset loaded with {len(hf_dataset)} examples.")
-
                 output_dir = os.path.join(temp_dir, "output")
                 
                 # Load Model and Tokenizer
@@ -127,6 +99,10 @@ def train_model_task(self, job_id: int):
                 if getattr(tokenizer, "pad_token", None) is None:
                     tokenizer.pad_token = tokenizer.eos_token
                 
+                texts = build_training_texts(local_data_path, tokenizer.eos_token)
+                hf_dataset = Dataset.from_dict({"text": texts})
+                logger.info(f"Dataset loaded with {len(hf_dataset)} examples.")
+
                 # Device map logic
                 device_map = "auto" if torch.cuda.is_available() else "cpu"
                 
@@ -184,6 +160,7 @@ def train_model_task(self, job_id: int):
                     max_seq_length=512,
                     tokenizer=tokenizer,
                     args=training_args,
+                    data_collator=KeepEndOfTextCollator(tokenizer, mlm=False),
                 )
                 
                 trainer.train()
